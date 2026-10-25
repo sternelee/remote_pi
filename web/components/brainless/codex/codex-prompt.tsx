@@ -30,6 +30,7 @@ export function CodexPrompt({
   mode = "default",
   model = "gpt-5.6-sol low",
   directory = "~/dev/brainless",
+  showFooter = true,
   className,
   inputClassName,
 }: {
@@ -41,6 +42,13 @@ export function CodexPrompt({
   mode?: CodexMode;
   model?: string;
   directory?: string;
+  /**
+   * Render the `model · directory` line beneath the prompt.
+   *
+   * pi's composer passes `false` and shows the same two facts on its input
+   * group's control rail instead, so they are not stated twice.
+   */
+  showFooter?: boolean;
   className?: string;
   inputClassName?: string;
 }) {
@@ -83,18 +91,20 @@ export function CodexPrompt({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[2ch] text-[12px]">
-        <span className="min-w-0 break-words">
-          <span style={{ color: MODEL }}>{displayModel}</span>
-          <span style={{ color: DIM }}> · </span>
-          <span style={{ color: CWD }}>{directory}</span>
-        </span>
-        {mode === "plan" ? (
-          <span className="ml-auto" style={{ color: PLAN }}>
-            Plan mode (shift+tab to cycle)
+      {showFooter ? (
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[2ch] text-[12px]">
+          <span className="min-w-0 break-words">
+            <span style={{ color: MODEL }}>{displayModel}</span>
+            <span style={{ color: DIM }}> · </span>
+            <span style={{ color: CWD }}>{directory}</span>
           </span>
-        ) : null}
-      </div>
+          {mode === "plan" ? (
+            <span className="ml-auto" style={{ color: PLAN }}>
+              Plan mode (shift+tab to cycle)
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

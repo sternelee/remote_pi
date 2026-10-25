@@ -11,6 +11,11 @@ import { describe, expect, it } from "vitest";
 import { Command } from "../components/ui/command";
 import { Composer, commandQueryFor, filterCommands } from "../components/pi/Composer";
 import {
+  ModelSelector,
+  THINKING_LEVELS,
+  groupModelsByProvider,
+} from "../components/pi/ModelSelector";
+import {
   QuickActions,
   NewSessionConfirm,
   ThinkingPage,
@@ -531,6 +536,8 @@ describe("settings panel", () => {
     onSaveRelayUrl: noop,
     theme: "system" as const,
     onSetTheme: noop,
+    viewStyle: "terminal" as const,
+    onSetViewStyle: noop,
     hideToolCalls: false,
     onToggleHideToolCalls: noop,
     voiceNoticeAck: false,
@@ -577,6 +584,23 @@ describe("settings panel", () => {
     expect(html).toContain('role="radio"');
     expect(html).toContain("❯ light");
     expect(html).toContain('aria-checked="true"');
+  });
+
+  it("offers a transcript-view switch, terminal selected by default", () => {
+    const html = renderToStaticMarkup(<SettingsPanel {...base} />);
+    expect(html).toContain('aria-label="Transcript view"');
+    expect(html).toContain("❯ terminal");
+    // Both options are present; only the active one carries the marker.
+    expect(html).toContain("chat");
+    expect(html).not.toContain("❯ chat");
+  });
+
+  it("marks the chat view as selected when it is the stored preference", () => {
+    const html = renderToStaticMarkup(<SettingsPanel {...base} viewStyle="chat" />);
+    expect(html).toContain("❯ chat");
+    expect(html).not.toContain("❯ terminal");
+    // The switch explains that it is presentation-only.
+    expect(html).toContain("same transcript");
   });
 
   it("reflects the acknowledged disclosure and hidden tool calls", () => {
@@ -715,6 +739,126 @@ describe("composer interrupt", () => {
   });
 });
 
+describe("composer model selector", () => {
+  const base = { directory: "/tmp", onSend: noop, onInterrupt: noop, onQueue: noop };
+  const model = (
+    id: string,
+    provider: string,
+    extra: Partial<WireModel> = {},
+  ): WireModel => ({
+    id,
+    name: id,
+    provider,
+    reasoning: false,
+    context_window: 1000,
+    vision: false,
+    ...extra,
+  });
+
+  it("puts the model and effort on the composer's own rail", () => {
+    const html = renderToStaticMarkup(
+      <Composer
+        {...base}
+        models={[model("opus-4-7", "anthropic", { reasoning: true })]}
+        currentModel={model("opus-4-7", "anthropic", { reasoning: true })}
+        thinking="high"
+        onPickModel={noop}
+        onPickThinking={noop}
+        onListModels={noop}
+      />,
+    );
+    // The rail is the Input Group's bottom addon — the whole point of adopting
+    // the shadcn pattern; a separate toolbar would not carry this marker.
+    expect(html).toContain('data-slot="input-group"');
+    expect(html).toContain('data-align="block-end"');
+    // Radix's `asChild` re-stamps the slot on its trigger, so the composer's
+    // buttons appear as menu triggers rather than as raw input-group buttons.
+    expect(html).toContain('data-slot="dropdown-menu-trigger"');
+    expect(html).toContain(">opus-4-7<");
+    expect(html).toContain(">high<");
+    // The directory moved off the prompt's footer and onto the rail, so it is
+    // still visible — but stated exactly once.
+    expect(html.match(/\/tmp<\/span>/g)).toHaveLength(1);
+  });
+
+  it("falls back to a subtitle when no picker is wired", () => {
+    const html = renderToStaticMarkup(<Composer {...base} model="pi-default" />);
+    expect(html).toContain(">pi-default<");
+    expect(html).not.toContain('data-slot="dropdown-menu-trigger"');
+  });
+
+  it("disables the effort menu on a model with no thinking surface", () => {
+    const textOnly = model("haiku", "anthropic", { reasoning: false });
+    const html = renderToStaticMarkup(
+      <Composer
+        {...base}
+        models={[textOnly]}
+        currentModel={textOnly}
+        thinking="high"
+        onPickModel={noop}
+        onPickThinking={noop}
+      />,
+    );
+    expect(html).toContain("This model has no thinking surface");
+  });
+
+  it("groups catalogue entries by provider, keeping catalogue order", () => {
+    expect(
+      groupModelsByProvider([
+        model("a", "anthropic"),
+        model("b", "openai"),
+        model("c", "anthropic"),
+      ]).map((group) => [group.provider, group.models.map((entry) => entry.id)]),
+    ).toEqual([
+      ["anthropic", ["a", "c"]],
+      ["openai", ["b"]],
+    ]);
+  });
+
+  it("shows no provider groups for an empty catalogue", () => {
+    expect(groupModelsByProvider([])).toEqual([]);
+  });
+});
+
+describe("model selector labels", () => {
+  it("renders the six levels the extension advertises, in escalation order", () => {
+    expect(THINKING_LEVELS).toEqual(["off", "minimal", "low", "medium", "high", "xhigh"]);
+  });
+
+  it("renders a trigger per menu with the current values", () => {
+    const html = renderToStaticMarkup(
+      <ModelSelector
+        models={[
+          {
+            id: "opus-4-7",
+            name: "opus-4-7",
+            provider: "anthropic",
+            reasoning: true,
+            context_window: 200_000,
+            vision: true,
+          },
+        ]}
+        currentModel={{
+          id: "opus-4-7",
+          name: "opus-4-7",
+          provider: "anthropic",
+          reasoning: true,
+          context_window: 200_000,
+          vision: true,
+        }}
+        thinking="medium"
+        onPickModel={noop}
+        onPickThinking={noop}
+      />,
+    );
+    expect(html.match(/data-slot="dropdown-menu-trigger"/g)).toHaveLength(2);
+    expect(html).toContain(">opus-4-7<");
+    expect(html).toContain(">medium<");
+    // Radix keeps menu content unmounted until the trigger opens.
+    expect(html).not.toContain('data-slot="dropdown-menu-content"');
+  });
+});
+
 describe("dialog sizing", () => {
   it("keeps the dialog inside the viewport on small screens", () => {
     const html = renderToStaticMarkup(
@@ -725,6 +869,8 @@ describe("dialog sizing", () => {
         onSaveRelayUrl={noop}
         theme="system"
         onSetTheme={noop}
+        viewStyle="terminal"
+        onSetViewStyle={noop}
         hideToolCalls={false}
         onToggleHideToolCalls={noop}
         voiceNoticeAck={false}

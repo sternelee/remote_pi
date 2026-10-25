@@ -59,7 +59,8 @@ components/pi/PiApp.tsx     client shell: home/session/pair routing + service wo
 components/pi/*             home screen, pair screen, session screen, transcript,
                             composer, quick actions, prompt renderer, markdown,
                             settings, session info
-components/ui/*             shadcn primitives (Dialog, Command) on Radix + cmdk
+components/ui/*             shadcn primitives (Dialog, Command, Dropdown Menu,
+                            Input Group) on Radix + cmdk
 lib/protocol/{types,codec,uuid7}.ts   wire types, envelope codec, UUIDv7
 lib/crypto/ed25519.ts       WebCrypto Ed25519 identity
 lib/storage/store.ts        IndexedDB: identity, paired peers, settings
@@ -129,14 +130,34 @@ traffic (see the header comment in `lib/relay/client.ts`).
 - Session mirror (`session_sync`) on every connect **and** reconnect
 - Transcript: user turns, streamed agent output, tool calls with results,
   unified diffs, compaction, errors, `bye`, and interactive prompts
+- **Two transcript views** — the same timeline rendered either as the terminal
+  scrollback (`❯` / `⏺` / `⎿`, the brainless grammar) or as chat bubbles
+  (right-aligned user turns, left-aligned replies, tool calls as collapsible
+  cards, events as centred dividers). Both are fed by `lib/session/transcript.ts`,
+  so switching is a pure re-render: nothing is lost or reordered, and an
+  unanswered prompt stays answerable in either. The choice lives in
+  `Settings.view_style`, flips from the session header, and mirrors the
+  settings panel's `Transcript` radiogroup
 - **pi-ask prompt flow** — the full `ask` envelope: multi-select, previews,
   free-text, and question/option notes, reviewed before sending with two exits —
   `submit` finalizes, `elaborate` (disabled until a note exists) asks the agent
   to clarify the notes first; the resolved transcript line distinguishes
   "answered" from "asked to elaborate"
+- **Two composers, one protocol** — the terminal view keeps the Codex prompt
+  block (full-width input, `›` glyph, hairline rule) because that is what a
+  terminal looks like; the chat view gets `ChatComposer`, a single rounded panel
+  that contains the message field, the model/effort chips and the send/stop
+  button, the way ChatGPT's composer does. Both emit through the same session
+  callbacks, so switching views changes the shape of the input, never what it
+  can do
+- **Presentation scope** — the session root carries `data-view="terminal" |
+  "chat"`, and `globals.css` swaps the typeface for the chat scope (sans for
+  prose and the composer, monospace kept for code blocks, inline code and tool
+  cards). Colour, spacing and the component tree are shared
 - Composer with IME-safe Enter, interrupt via `cancel`, and **steering**: while a
   turn runs, Enter folds the text into it (`streaming_behavior: "steer"`) and
-  the transcript shows `steering…` until the Pi answers `steer_consumed`
+  the transcript shows `steering…` until the Pi answers `steer_consumed`.
+  `Shift+Enter` is a newline in the chat composer
 - **Agent markdown** — replies render through [Streamdown](https://streamdown.ai)
   (GFM tables, headings, lists, blockquotes, inline code) with the incomplete
   markdown repaired live as deltas arrive, so a half-written fence or emphasis
@@ -163,6 +184,13 @@ traffic (see the header comment in `lib/relay/client.ts`).
 - **Message lifecycle** — a sent turn shows `· sending…` until its echo arrives,
   or `· not delivered` if 20 seconds pass with no confirmation, matching the
   app's silent-reap window
+- **Model + effort menus** — the [shadcn Model
+  Selector](https://ui.shadcn.com/docs/ai-elements/base/model-selector) pattern,
+  one `ModelSelector` component with two trigger shapes: underlined text on the
+  terminal composer's `InputGroup` rail, rounded chips inside the chat
+  composer's panel. Rows are a Radix radio group grouped by provider, fed by
+  `list_models` → `models_list` → `model_set`; effort sends `thinking_set` and
+  greys out on a model without a thinking surface
 - **Quick actions** — a shadcn `Command` palette (Radix dialog + cmdk) with
   multi-level navigation: `session_compact`, `session_new` (behind a confirm
   step), a six-level thinking control (`thinking_set`) that greys out levels for
@@ -177,7 +205,8 @@ traffic (see the header comment in `lib/relay/client.ts`).
   where the platform exposes it), capped at 60s, with a one-time disclosure. The
   transcript lands in the composer for review and is never auto-sent
 - **Settings panel** off the status rail: relay URL (validated, save reconnects),
-  an appearance switcher (system / light / dark), a `hide tool calls` toggle that
+  an appearance switcher (system / light / dark), a transcript-view switch
+  (`terminal` / `chat`), a `hide tool calls` toggle that
   drops tool/diff rows from the transcript, a `notify on finish` toggle (asking
   for permission on enable, and explaining how to recover when the browser has
   blocked it), the voice disclosure, and the device public key

@@ -22,6 +22,9 @@ export const STORE_DEVICE = "device";
 export const STORE_PEERS = "peers";
 export const STORE_SETTINGS = "settings";
 
+/** Transcript presentation. See `Settings.view_style`. */
+export type ViewStyle = "terminal" | "chat";
+
 const DEVICE_KEY = "ed25519";
 
 /** A paired Pi. Field names follow the protocol's storage contract. */
@@ -52,6 +55,12 @@ export interface Settings {
   last_peer_epk?: string;
   /** Hide `tool`/`diff` timeline entries in the transcript (app: hideToolCalls). */
   hide_tool_calls?: boolean;
+  /**
+   * Transcript presentation: the terminal scrollback grammar (`terminal`) or
+   * chat bubbles (`chat`). A presentation choice only — the underlying timeline
+   * is identical either way.
+   */
+  view_style?: ViewStyle;
   /** Set once the voice privacy disclosure has been shown. */
   voice_notice_ack?: boolean;
   /** Theme choice; `system` follows the OS and is the default. */
@@ -69,6 +78,7 @@ export interface Preferences {
   voiceNoticeAck: boolean;
   theme: ThemeMode;
   notifyOnFinish: boolean;
+  viewStyle: ViewStyle;
 }
 
 /** Defaults for a browser that has never saved settings. */
@@ -78,6 +88,7 @@ export function prefsFrom(settings?: Settings): Preferences {
     voiceNoticeAck: settings?.voice_notice_ack ?? false,
     theme: settings?.theme ?? "system",
     notifyOnFinish: settings?.notify_on_finish ?? false,
+    viewStyle: settings?.view_style ?? "terminal",
   };
 }
 
@@ -88,6 +99,7 @@ export function settingsPatchForPrefs(patch: Partial<Preferences>): Settings {
   if (patch.voiceNoticeAck !== undefined) out.voice_notice_ack = patch.voiceNoticeAck;
   if (patch.theme !== undefined) out.theme = patch.theme;
   if (patch.notifyOnFinish !== undefined) out.notify_on_finish = patch.notifyOnFinish;
+  if (patch.viewStyle !== undefined) out.view_style = patch.viewStyle;
   return out;
 }
 

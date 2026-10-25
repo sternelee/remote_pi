@@ -23,6 +23,13 @@
   --font-mono:
     ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
     "Liberation Mono", "DejaVu Sans Mono", monospace;
+  /* The chat view's typeface. A bubble transcript set in a terminal mono face
+     reads as a terminal, not as a conversation — the sans stack is what makes
+     the chat view look like the messaging app it is modelled on. Declared here
+     so Tailwind's `font-sans` and the `[data-view="chat"]` scope agree. */
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 :root {
@@ -142,6 +149,32 @@ body {
   font-family: var(--font-mono);
   color: var(--pi-fg);
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * Presentation scopes.
+ *
+ * `terminal` is the app's native voice: monospace everywhere, square corners,
+ * 1ch glyph gutters. `chat` swaps the typeface to the sans stack so the bubble
+ * transcript reads as a conversation rather than as a terminal with rounded
+ * borders. Only the typeface changes per scope — colour, spacing tokens and the
+ * component tree are shared, so switching views never changes what the app can
+ * do, only how it looks.
+ *
+ * Code is the exception: `pre`/`code` and the tool cards stay monospace in both
+ * views, because those are commands and paths, and a proportional font makes
+ * them harder to read, not friendlier.
+ */
+[data-view="chat"] {
+  font-family: var(--font-sans);
+}
+
+[data-view="chat"] .font-mono,
+[data-view="chat"] .pi-markdown pre,
+[data-view="chat"] .pi-markdown code,
+[data-view="chat"] .pi-markdown [data-streamdown="code-block"],
+[data-view="chat"] .pi-markdown [data-streamdown="code-block"] * {
+  font-family: var(--font-mono);
 }
 
 a {
@@ -337,6 +370,56 @@ a {
 }
 
 /*
+ * Chat view: the "pi is working" pill.
+ *
+ * Three dots breathing in sequence. `prefers-reduced-motion` collapses it to a
+ * static row — the pill still reads as "working" because `.pi-chat-dots` keeps
+ * its dots visible; only the animation is dropped.
+ */
+.pi-chat-dots {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+.pi-chat-dots > span {
+  display: block;
+  width: 0.32rem;
+  height: 0.32rem;
+  border-radius: 9999px;
+  background: var(--pi-muted);
+  animation: pi-chat-dot 1.1s ease-in-out infinite;
+}
+
+.pi-chat-dots > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.pi-chat-dots > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes pi-chat-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.15rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-chat-dots > span {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
+/*
  * shadcn Dialog motion. `components/ui/dialog.tsx` drops the `animate-in` /
  * `animate-out` utilities (no `tw-animate-css` dependency), so the enter
  * transition is defined here against Radix's `data-state`.
@@ -404,4 +487,48 @@ a {
 
 [data-slot="dialog-content"][data-position="top"] {
   transform: translate(-50%, 0);
+}
+
+/*
+ * shadcn Dropdown Menu motion — same split as the dialog: the vendored
+ * `components/ui/dropdown-menu.tsx` drops the `animate-in` utilities, so the
+ * enter transition is defined here against Radix's `data-state`.
+ *
+ * Radix sets `--radix-dropdown-menu-content-transform-origin`, so the menu grows
+ * out of whichever edge it was anchored to rather than always from the centre.
+ */
+@keyframes pi-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+[data-slot="dropdown-menu-content"][data-state="open"],
+[data-slot="dropdown-menu-sub-content"][data-state="open"] {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: pi-menu-in 0.1s ease-out;
+}
+
+/* The dialog and chat dots already honour this; the menu must too. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dropdown-menu-content"][data-state="open"],
+  [data-slot="dropdown-menu-sub-content"][data-state="open"] {
+    animation: none;
+  }
+}
+
+/*
+ * The composer rail's triggers are plain buttons inside a mono block, so a focus
+ * ring would draw a box around text that already reads as a link. The ring moves
+ * to the label instead.
+ */
+[data-slot="input-group-button"]:focus-visible,
+[data-slot="dropdown-menu-trigger"]:focus-visible {
+  outline: none;
+  text-decoration: underline;
 }

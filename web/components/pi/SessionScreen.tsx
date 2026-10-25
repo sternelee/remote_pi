@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ComponentProps } from "react";
 
 import { publicKeyB64Of } from "@/lib/crypto/ed25519";
 import type { Notice, PiSession } from "@/lib/session/usePiSession";
+import { ChatComposer } from "./ChatComposer";
+import { ChatTranscript } from "./ChatTranscript";
 import { Composer } from "./Composer";
 import { QuickActions } from "./QuickActions";
 import { SessionInfo } from "./SessionInfo";
@@ -11,6 +14,7 @@ import { SessionMenu } from "./SessionMenu";
 import { SettingsPanel } from "./SettingsPanel";
 import { Transcript } from "./Transcript";
 import { SessionTitle, StatusList, WidgetList } from "./UiChrome";
+import { VIEW_STYLES } from "./views";
 import { titleWithUnread } from "@/lib/session/notify";
 import { useNotifications } from "@/lib/session/useNotifications";
 
@@ -92,7 +96,13 @@ export function SessionScreen({
     : "no peer";
 
   return (
-    <div className="pi-safe-pad flex h-dvh min-w-0 flex-col gap-3">
+    // `data-view` scopes the presentation tokens in globals.css: the chat view
+    // switches the page face to the sans stack (code excepted), the terminal
+    // view keeps monospace everywhere.
+    <div
+      data-view={session.prefs.viewStyle}
+      className="pi-safe-pad flex h-dvh min-w-0 flex-col gap-3"
+    >
       {/* ── status rail ─────────────────────────────────────────────────── */}
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-[12px]">
         {onHome ? (
@@ -115,6 +125,32 @@ export function SessionScreen({
         {session.model ? <span style={{ color: DIM }}>{session.model}</span> : null}
         <span style={{ color: DIM }}>room {peer?.room_id ?? "—"}</span>
         <span className="ml-auto flex items-baseline gap-3">
+          {/* Presentation switch, mirroring the settings panel's radiogroup. Both
+              views read the same transcript state, so this is a pure re-render —
+              nothing is lost or reordered in either direction. */}
+          <span
+            className="flex items-baseline gap-1"
+            role="radiogroup"
+            aria-label="Transcript view"
+          >
+            {VIEW_STYLES.map((option) => {
+              const selected = session.prefs.viewStyle === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => session.setPrefs({ viewStyle: option.value })}
+                  title={option.hint}
+                  className="underline-offset-2 hover:underline py-1"
+                  style={{ color: selected ? "var(--pi-rose)" : MUTED }}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </span>
           {onHome ? (
             <button
               type="button"
@@ -242,6 +278,8 @@ export function SessionScreen({
         onToggleHideToolCalls={() =>
           session.setPrefs({ hideToolCalls: !session.prefs.hideToolCalls })
         }
+        viewStyle={session.prefs.viewStyle}
+        onSetViewStyle={(next) => session.setPrefs({ viewStyle: next })}
         voiceNoticeAck={session.prefs.voiceNoticeAck}
         onAckVoiceNotice={() => session.setPrefs({ voiceNoticeAck: true })}
         notifyOnFinish={session.prefs.notifyOnFinish}
@@ -269,6 +307,12 @@ export function SessionScreen({
             Connected. Nothing in this session yet — type below, or resync to pull
             the Pi&apos;s recent history.
           </p>
+        ) : session.prefs.viewStyle === "chat" ? (
+          <ChatTranscript
+            state={session.transcript}
+            onAnswer={session.answerQuestion}
+            hideToolCalls={session.prefs.hideToolCalls}
+          />
         ) : (
           <Transcript
             state={session.transcript}
@@ -292,8 +336,20 @@ export function SessionScreen({
       ) : null}
 
       {/* ── composer ────────────────────────────────────────────────────── */}
-      <div className="border-t pt-3" style={{ borderColor: "var(--pi-border-soft)" }}>
-        <Composer
+      {/* The two views get the composer their surface implies. The terminal
+          keeps the Codex prompt block and its hairline rule; the chat view gets
+          one rounded panel that contains the field, the pickers and send — a
+          rule above a bubble transcript would read as a toolbar, not a chat. */}
+      <div
+        className={session.prefs.viewStyle === "chat" ? "pt-1" : "border-t pt-3"}
+        style={
+          session.prefs.viewStyle === "chat"
+            ? undefined
+            : { borderColor: "var(--pi-border-soft)" }
+        }
+      >
+        <Composer_
+          viewStyle={session.prefs.viewStyle}
           disabled={session.relayStatus !== "online"}
           working={working}
           model={session.model}
@@ -305,6 +361,12 @@ export function SessionScreen({
           onAckVoiceNotice={() => session.setPrefs({ voiceNoticeAck: true })}
           commands={session.commands}
           onListCommands={session.listCommands}
+          models={session.models}
+          thinking={session.thinking}
+          busyAction={session.busyAction}
+          onListModels={session.listModels}
+          onPickModel={session.setModel}
+          onPickThinking={session.setThinking}
           onQueue={session.setQueued}
           onSend={session.sendMessage}
           onInterrupt={() => {
@@ -317,6 +379,14 @@ export function SessionScreen({
       </div>
     </div>
   );
+}
+
+/** Picks the composer for the active transcript presentation. */
+function Composer_({
+  viewStyle,
+  ...props
+}: ComponentProps<typeof ChatComposer> & { viewStyle: "terminal" | "chat" }) {
+  return viewStyle === "chat" ? <ChatComposer {...props} /> : <Composer {...props} />;
 }
 
 function NoticeLine({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {

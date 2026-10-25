@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { isValidRelayUrl } from "@/lib/pairing/qr";
 import type { ThemeMode } from "@/lib/theme";
+import type { ViewStyle } from "@/lib/storage/store";
+import { VIEW_STYLES } from "./views";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +46,8 @@ export function SettingsPanel({
   onSaveRelayUrl,
   theme,
   onSetTheme,
+  viewStyle,
+  onSetViewStyle,
   hideToolCalls,
   onToggleHideToolCalls,
   notifyOnFinish,
@@ -60,6 +64,8 @@ export function SettingsPanel({
   onSaveRelayUrl: (url: string) => void;
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
+  viewStyle: ViewStyle;
+  onSetViewStyle: (style: ViewStyle) => void;
   hideToolCalls: boolean;
   onToggleHideToolCalls: () => void;
   notifyOnFinish: boolean;
@@ -134,6 +140,34 @@ export function SettingsPanel({
                 );
               })}
             </div>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <span style={{ color: MUTED }}>Transcript</span>
+            <div className="flex items-baseline gap-2" role="radiogroup" aria-label="Transcript view">
+              {VIEW_STYLES.map((option) => {
+                const selected = option.value === viewStyle;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onSetViewStyle(option.value)}
+                    title={option.hint}
+                    className="border px-2 py-0.5 text-[11px]"
+                    style={{ borderColor: selected ? ROSE : DIM, color: selected ? FG : MUTED }}
+                  >
+                    {selected ? "❯ " : ""}
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] break-words" style={{ color: DIM }}>
+              Both views show the same transcript — only the presentation changes, and
+              a prompt stays answerable in either.
+            </span>
           </div>
 
           <div className="flex min-w-0 flex-col gap-1">

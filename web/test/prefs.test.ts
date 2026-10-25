@@ -11,18 +11,20 @@ import { describe, expect, it } from "vitest";
 import { prefsFrom, settingsPatchForPrefs } from "../lib/storage/store";
 
 describe("preferences", () => {
-  it("defaults to visible tool calls, an unacknowledged voice notice, system theme and no notifications", () => {
+  it("defaults to visible tool calls, an unacknowledged voice notice, system theme, no notifications and the terminal view", () => {
     expect(prefsFrom(undefined)).toEqual({
       hideToolCalls: false,
       voiceNoticeAck: false,
       theme: "system",
       notifyOnFinish: false,
+      viewStyle: "terminal",
     });
     expect(prefsFrom({})).toEqual({
       hideToolCalls: false,
       voiceNoticeAck: false,
       theme: "system",
       notifyOnFinish: false,
+      viewStyle: "terminal",
     });
   });
 
@@ -33,12 +35,14 @@ describe("preferences", () => {
         voice_notice_ack: true,
         theme: "light",
         notify_on_finish: true,
+        view_style: "chat",
       }),
     ).toEqual({
       hideToolCalls: true,
       voiceNoticeAck: true,
       theme: "light",
       notifyOnFinish: true,
+      viewStyle: "chat",
     });
   });
 
@@ -47,6 +51,7 @@ describe("preferences", () => {
     expect(settingsPatchForPrefs({ voiceNoticeAck: false })).toEqual({ voice_notice_ack: false });
     expect(settingsPatchForPrefs({ theme: "dark" })).toEqual({ theme: "dark" });
     expect(settingsPatchForPrefs({ notifyOnFinish: true })).toEqual({ notify_on_finish: true });
+    expect(settingsPatchForPrefs({ viewStyle: "chat" })).toEqual({ view_style: "chat" });
     expect(settingsPatchForPrefs({})).toEqual({});
   });
 });
