@@ -370,7 +370,19 @@ a {
 }
 
 /*
- * Chat view: the "pi is working" pill.
+ * Chat view: a message's time and copy.
+ *
+ * With a mouse they fade in on hover / keyboard focus so the transcript reads
+ * as text, not as controls (the `opacity-0 group-hover:opacity-100` classes in
+ * ChatTranscript). A touch screen has no hover, so they stay visible there.
+ */
+@media (pointer: coarse) {
+  .pi-msg-meta {
+    opacity: 1 !important;
+  }
+}
+
+/* Chat view: the "pi is working" pill.
  *
  * Three dots breathing in sequence. `prefers-reduced-motion` collapses it to a
  * static row — the pill still reads as "working" because `.pi-chat-dots` keeps

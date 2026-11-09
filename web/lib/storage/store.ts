@@ -65,6 +65,8 @@ export interface Settings {
   voice_notice_ack?: boolean;
   /** Theme choice; `system` follows the OS and is the default. */
   theme?: ThemeMode;
+  /** Chat prose scale (1 = default). Code and tool cards keep their size. */
+  chat_scale?: number;
   /**
    * Raise an OS notification when a turn finishes while the tab is hidden.
    * Off until the user asks for it: a browser notification is intrusive.
@@ -79,6 +81,8 @@ export interface Preferences {
   theme: ThemeMode;
   notifyOnFinish: boolean;
   viewStyle: ViewStyle;
+  /** Chat prose scale (1 = default); see Settings.chat_scale. */
+  chatScale: number;
 }
 
 /** Defaults for a browser that has never saved settings. */
@@ -89,6 +93,7 @@ export function prefsFrom(settings?: Settings): Preferences {
     theme: settings?.theme ?? "system",
     notifyOnFinish: settings?.notify_on_finish ?? false,
     viewStyle: settings?.view_style ?? "terminal",
+    chatScale: settings?.chat_scale ?? 1,
   };
 }
 
@@ -100,6 +105,7 @@ export function settingsPatchForPrefs(patch: Partial<Preferences>): Settings {
   if (patch.theme !== undefined) out.theme = patch.theme;
   if (patch.notifyOnFinish !== undefined) out.notify_on_finish = patch.notifyOnFinish;
   if (patch.viewStyle !== undefined) out.view_style = patch.viewStyle;
+  if (patch.chatScale !== undefined) out.chat_scale = patch.chatScale;
   return out;
 }
 

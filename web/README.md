@@ -138,6 +138,24 @@ traffic (see the header comment in `lib/relay/client.ts`).
   unanswered prompt stays answerable in either. The choice lives in
   `Settings.view_style`, flips from the session header, and mirrors the
   settings panel's `Transcript` radiogroup
+- **Work block** — in the chat view a run of two or more consecutive tool calls
+  and diffs folds under one `worked · N tools · M edits` header (the Codex /
+  Claude app grammar), each row a one-line `● Tool arg` that opens its output or
+  hunk. A failed call opens the block and is counted (`· 1 failed`) so a failure
+  is never hidden; a lone call keeps its own card. The grouping (`groupWork` in
+  `ChatTranscript.tsx`) is a pure function over the same `TimelineEntry[]`, so
+  the terminal view and the chat view still share one timeline
+- **Message meta + long-message fold** — each chat message carries a quiet time
+  and copy control that fades in on hover / keyboard focus (always shown on
+  touch); a long user paste is capped with a fade and a `show full message`
+  toggle, so a wall of text never pushes the answer off screen
+- **Chat text size** — `Settings.chat_scale` (0.9 / 1 / 1.15 / 1.3) scales the
+  chat prose via `--pi-chat-body`; code and tool cards keep their size. The
+  settings panel's `Chat text size` radiogroup drives it
+- **Follow the tail, don't hijack the reader** — the transcript auto-scrolls only
+  while the reader is near the bottom; scrolling up releases the follow and
+  raises a `↓ new messages` pill that jumps back, so reading history during a
+  streaming turn is never yanked away
 - **pi-ask prompt flow** — the full `ask` envelope: multi-select, previews,
   free-text, and question/option notes, reviewed before sending with two exits —
   `submit` finalizes, `elaborate` (disabled until a note exists) asks the agent

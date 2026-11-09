@@ -18,6 +18,7 @@ describe("preferences", () => {
       theme: "system",
       notifyOnFinish: false,
       viewStyle: "terminal",
+      chatScale: 1,
     });
     expect(prefsFrom({})).toEqual({
       hideToolCalls: false,
@@ -25,6 +26,7 @@ describe("preferences", () => {
       theme: "system",
       notifyOnFinish: false,
       viewStyle: "terminal",
+      chatScale: 1,
     });
   });
 
@@ -36,6 +38,7 @@ describe("preferences", () => {
         theme: "light",
         notify_on_finish: true,
         view_style: "chat",
+        chat_scale: 1.15,
       }),
     ).toEqual({
       hideToolCalls: true,
@@ -43,6 +46,7 @@ describe("preferences", () => {
       theme: "light",
       notifyOnFinish: true,
       viewStyle: "chat",
+      chatScale: 1.15,
     });
   });
 
@@ -52,6 +56,7 @@ describe("preferences", () => {
     expect(settingsPatchForPrefs({ theme: "dark" })).toEqual({ theme: "dark" });
     expect(settingsPatchForPrefs({ notifyOnFinish: true })).toEqual({ notify_on_finish: true });
     expect(settingsPatchForPrefs({ viewStyle: "chat" })).toEqual({ view_style: "chat" });
+    expect(settingsPatchForPrefs({ chatScale: 1.15 })).toEqual({ chat_scale: 1.15 });
     expect(settingsPatchForPrefs({})).toEqual({});
   });
 });

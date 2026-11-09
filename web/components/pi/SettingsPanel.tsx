@@ -5,7 +5,7 @@ import { useState } from "react";
 import { isValidRelayUrl } from "@/lib/pairing/qr";
 import type { ThemeMode } from "@/lib/theme";
 import type { ViewStyle } from "@/lib/storage/store";
-import { VIEW_STYLES } from "./views";
+import { VIEW_STYLES, CHAT_SCALES } from "./views";
 import {
   Dialog,
   DialogContent,
@@ -48,6 +48,8 @@ export function SettingsPanel({
   onSetTheme,
   viewStyle,
   onSetViewStyle,
+  chatScale,
+  onSetChatScale,
   hideToolCalls,
   onToggleHideToolCalls,
   notifyOnFinish,
@@ -66,6 +68,8 @@ export function SettingsPanel({
   onSetTheme: (theme: ThemeMode) => void;
   viewStyle: ViewStyle;
   onSetViewStyle: (style: ViewStyle) => void;
+  chatScale: number;
+  onSetChatScale: (scale: number) => void;
   hideToolCalls: boolean;
   onToggleHideToolCalls: () => void;
   notifyOnFinish: boolean;
@@ -167,6 +171,32 @@ export function SettingsPanel({
             <span className="text-[11px] break-words" style={{ color: DIM }}>
               Both views show the same transcript — only the presentation changes, and
               a prompt stays answerable in either.
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1">
+            <span style={{ color: MUTED }}>Chat text size</span>
+            <div className="flex flex-wrap items-baseline gap-2" role="radiogroup" aria-label="Chat text size">
+              {CHAT_SCALES.map((option) => {
+                const selected = option.value === chatScale;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onSetChatScale(option.value)}
+                    className="border px-2 py-0.5 text-[11px]"
+                    style={{ borderColor: selected ? ROSE : DIM, color: selected ? FG : MUTED }}
+                  >
+                    {selected ? "❯ " : ""}
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] break-words" style={{ color: DIM }}>
+              Scales the chat prose only; code and tool cards keep their size.
             </span>
           </div>
 

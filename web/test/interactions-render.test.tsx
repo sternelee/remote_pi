@@ -27,6 +27,7 @@ import { QuestionPrompt } from "../components/pi/QuestionPrompt";
 import { SessionInfo } from "../components/pi/SessionInfo";
 import { SessionMenu } from "../components/pi/SessionMenu";
 import { UpdateBanner } from "../components/pi/PiApp";
+import { EmptyTranscript } from "../components/pi/SessionScreen";
 import { SettingsPanel } from "../components/pi/SettingsPanel";
 import { Transcript } from "../components/pi/Transcript";
 import { SessionTitle, StatusList, WidgetList } from "../components/pi/UiChrome";
@@ -538,6 +539,8 @@ describe("settings panel", () => {
     onSetTheme: noop,
     viewStyle: "terminal" as const,
     onSetViewStyle: noop,
+    chatScale: 1,
+    onSetChatScale: noop,
     hideToolCalls: false,
     onToggleHideToolCalls: noop,
     voiceNoticeAck: false,
@@ -561,6 +564,16 @@ describe("settings panel", () => {
     // The device key is truncated, not printed in full.
     expect(html).not.toContain("aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789");
     expect(html).toContain("aBcDeFgHiJkLmNoPqRsT…");
+    // Chat text size is offered and the current scale is selected.
+    expect(html).toContain('aria-label="Chat text size"');
+    expect(html).toContain("Chat text size");
+  });
+
+  it("selects the active chat text size", () => {
+    const html = renderToStaticMarkup(<SettingsPanel {...base} chatScale={1.15} />);
+    // The chosen scale renders with the selection marker, not just present.
+    expect(html).toContain("❯ large");
+    expect(html).not.toContain("❯ default");
   });
 
   it("offers sharing this device's access as a copied link", () => {
@@ -871,6 +884,8 @@ describe("dialog sizing", () => {
         onSetTheme={noop}
         viewStyle="terminal"
         onSetViewStyle={noop}
+        chatScale={1}
+        onSetChatScale={noop}
         hideToolCalls={false}
         onToggleHideToolCalls={noop}
         voiceNoticeAck={false}
@@ -942,5 +957,19 @@ describe("ui chrome", () => {
     expect(html).toContain("- [ ] wire");
     expect(html).toContain("- [x] pair");
     expect(html).toContain("whitespace-pre-wrap");
+  });
+});
+
+describe("empty transcript", () => {
+  it("greets in the chat view", () => {
+    const html = renderToStaticMarkup(<EmptyTranscript viewStyle="chat" />);
+    expect(html).toContain("Ask pi anything");
+    expect(html).not.toContain("Connected. Nothing");
+  });
+
+  it("keeps the scrollback hint in the terminal view", () => {
+    const html = renderToStaticMarkup(<EmptyTranscript viewStyle="terminal" />);
+    expect(html).toContain("Connected. Nothing");
+    expect(html).not.toContain("Ask pi anything");
   });
 });

@@ -63,14 +63,37 @@ export function SessionScreen({
   const [showInfo, setShowInfo] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  // Follow the tail only while the reader is near it. Scrolling up releases the
+  // follow and raises a "new messages" pill instead of yanking them back down
+  // (the old code reset scrollTop on every entry, so reading history was
+  // impossible while a turn streamed).
+  const stickToBottom = useRef(true);
+  const [belowCount, setBelowCount] = useState(0);
   const peer = session.activePeer;
   const entries = session.transcript.entries.length;
   const working = session.transcript.working;
 
-  // Follow the tail as the turn streams in.
+  /** How close to the end still counts as "following": endpoint rounding only. */
+  const NEAR_BOTTOM_PX = 48;
+
+  function jumpToBottom() {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottom.current = true;
+    el.scrollTop = el.scrollHeight;
+    setBelowCount(0);
+  }
+
+  // Follow the tail as the turn streams in, but only when the reader is already
+  // at the end; otherwise count what arrived below and show the pill.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (stickToBottom.current) {
+      el.scrollTop = el.scrollHeight;
+    } else {
+      setBelowCount((n) => n + 1);
+    }
   }, [entries, working]);
 
   // The tab title has one owner: this effect. It carries the Pi's `setTitle`
@@ -102,6 +125,13 @@ export function SessionScreen({
     <div
       data-view={session.prefs.viewStyle}
       className="pi-safe-pad flex h-dvh min-w-0 flex-col gap-3"
+      style={
+        {
+          // Chat prose size (Settings → Chat text size). Code and tool cards
+          // keep their own size, so this only moves what is read at length.
+          "--pi-chat-body": `${15 * session.prefs.chatScale}px`,
+        } as ComponentProps<"div">["style"]
+      }
     >
       {/* ── status rail ─────────────────────────────────────────────────── */}
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-[12px]">
@@ -280,6 +310,8 @@ export function SessionScreen({
         }
         viewStyle={session.prefs.viewStyle}
         onSetViewStyle={(next) => session.setPrefs({ viewStyle: next })}
+        chatScale={session.prefs.chatScale}
+        onSetChatScale={(next) => session.setPrefs({ chatScale: next })}
         voiceNoticeAck={session.prefs.voiceNoticeAck}
         onAckVoiceNotice={() => session.setPrefs({ voiceNoticeAck: true })}
         notifyOnFinish={session.prefs.notifyOnFinish}
@@ -296,30 +328,55 @@ export function SessionScreen({
       />
 
       {/* ── scrollback ──────────────────────────────────────────────────── */}
-      <div
-        ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pr-1"
-        aria-live="polite"
-        aria-label="Agent transcript"
-      >
-        {entries === 0 ? (
-          <p className="font-mono text-[13px]" style={{ color: DIM }}>
-            Connected. Nothing in this session yet — type below, or resync to pull
-            the Pi&apos;s recent history.
-          </p>
-        ) : session.prefs.viewStyle === "chat" ? (
-          <ChatTranscript
-            state={session.transcript}
-            onAnswer={session.answerQuestion}
-            hideToolCalls={session.prefs.hideToolCalls}
-          />
-        ) : (
-          <Transcript
-            state={session.transcript}
-            onAnswer={session.answerQuestion}
-            hideToolCalls={session.prefs.hideToolCalls}
-          />
-        )}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          className="h-full overflow-y-auto overflow-x-hidden overscroll-contain pr-1"
+          aria-live="polite"
+          aria-label="Agent transcript"
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            const nearBottom =
+              el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+            stickToBottom.current = nearBottom;
+            if (nearBottom) setBelowCount(0);
+          }}
+        >
+          {entries === 0 ? (
+            <EmptyTranscript viewStyle={session.prefs.viewStyle} />
+          ) : session.prefs.viewStyle === "chat" ? (
+            <ChatTranscript
+              state={session.transcript}
+              onAnswer={session.answerQuestion}
+              hideToolCalls={session.prefs.hideToolCalls}
+            />
+          ) : (
+            <Transcript
+              state={session.transcript}
+              onAnswer={session.answerQuestion}
+              hideToolCalls={session.prefs.hideToolCalls}
+            />
+          )}
+        </div>
+
+        {/* New messages: raised only when the reader has scrolled away from the
+            tail, so following the live turn never fights someone reading back. */}
+        {belowCount > 0 ? (
+          <button
+            type="button"
+            onClick={jumpToBottom}
+            className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full border px-3 py-1 font-mono text-[11px] shadow-sm"
+            style={{
+              borderColor: "var(--pi-border-strong)",
+              background: "var(--pi-popover)",
+              color: "var(--pi-fg)",
+            }}
+            aria-label="Jump to the latest messages"
+          >
+            ↓ new messages
+          </button>
+        ) : null}
       </div>
 
       {/* ── notices ─────────────────────────────────────────────────────── */}
@@ -404,5 +461,31 @@ function NoticeLine({ notice, onDismiss }: { notice: Notice; onDismiss: () => vo
         dismiss
       </button>
     </div>
+  );
+}
+
+/**
+ * Empty-state line. The chat view greets like a messenger does (a quiet
+ * headline where the conversation will be); the terminal view keeps its
+ * connect/resync hint, because that is the voice of a scrollback.
+ */
+export function EmptyTranscript({ viewStyle }: { viewStyle: "terminal" | "chat" }) {
+  if (viewStyle === "chat") {
+    return (
+      <div className="flex min-h-full flex-col items-center justify-center gap-1 px-4 text-center">
+        <p className="text-[17px] font-semibold" style={{ color: "var(--pi-fg-strong)" }}>
+          Ask pi anything
+        </p>
+        <p className="font-mono text-[12px]" style={{ color: MUTED }}>
+          Type below, or resync to pull the Pi&apos;s recent history.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="font-mono text-[13px]" style={{ color: DIM }}>
+      Connected. Nothing in this session yet — type below, or resync to pull the
+      Pi&apos;s recent history.
+    </p>
   );
 }

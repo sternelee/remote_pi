@@ -20,6 +20,7 @@ import type { TimelineEntry, TranscriptState } from "@/lib/session/transcript";
 import type { QuestionAnswer } from "@/lib/session/usePiSession";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 
 const FG = "var(--pi-fg)";
 const DIM = "var(--pi-dim)";
@@ -44,12 +45,206 @@ export function ChatTranscript({
     ? state.entries.filter((entry) => entry.kind !== "tool" && entry.kind !== "diff")
     : state.entries;
 
+  const segments = groupWork(entries);
+
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {entries.map((entry) => (
-        <Bubble key={entryKey(entry)} entry={entry} onAnswer={onAnswer} />
-      ))}
+      {segments.map((segment) =>
+        segment.kind === "work" ? (
+          <WorkBlock
+            key={`w-${segment.rows[0].id}`}
+            rows={segment.rows}
+            live={segment.live && state.working}
+          />
+        ) : (
+          <Bubble key={entryKey(segment.entry)} entry={segment.entry} onAnswer={onAnswer} />
+        ),
+      )}
       {state.working ? <Typing /> : null}
+    </div>
+  );
+}
+
+/* ── work block ──────────────────────────────────────────────────────────── */
+
+type WorkRow = Extract<TimelineEntry, { kind: "tool" | "diff" }>;
+
+type Segment =
+  | { kind: "single"; entry: TimelineEntry }
+  | { kind: "work"; rows: WorkRow[]; live: boolean };
+
+/**
+ * Fold a run of consecutive tool/diff entries into one Work block.
+ *
+ * A lone tool call keeps its existing card (nothing to fold); two or more in a
+ * row collapse under one `worked · N tools · M edits` line, the way the Codex /
+ * Claude apps keep a turn's actions one glance away from the answer. Pure so it
+ * is testable and so the same timeline still drives both views.
+ */
+export function groupWork(entries: TimelineEntry[]): Segment[] {
+  const out: Segment[] = [];
+  let run: WorkRow[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    if (run.length >= 2) out.push({ kind: "work", rows: run, live: false });
+    else out.push({ kind: "single", entry: run[0] });
+    run = [];
+  };
+  for (const entry of entries) {
+    if (entry.kind === "tool" || entry.kind === "diff") run.push(entry);
+    else {
+      flush();
+      out.push({ kind: "single", entry });
+    }
+  }
+  flush();
+  // Only a trailing run is still in flight; an earlier one already settled.
+  const last = out[out.length - 1];
+  if (last && last.kind === "work") last.live = true;
+  return out;
+}
+
+/** A folded run of tool/diff entries. Open while live or when a call failed. */
+function WorkBlock({ rows, live }: { rows: WorkRow[]; live: boolean }) {
+  const failed = rows.filter((r) => r.kind === "tool" && r.status === "error").length;
+  const tools = rows.filter((r) => r.kind === "tool").length;
+  const edits = rows.filter((r) => r.kind === "diff").length;
+  const [open, setOpen] = useState(live || failed > 0);
+
+  const parts: string[] = [];
+  if (tools) parts.push(`${tools} tool${tools === 1 ? "" : "s"}`);
+  if (edits) parts.push(`${edits} edit${edits === 1 ? "" : "s"}`);
+  if (failed) parts.push(`${failed} failed`);
+  const summary = parts.join(" · ");
+
+  return (
+    <div className="flex min-w-0 justify-start">
+      <div
+        className="w-full max-w-[92%] min-w-0 overflow-hidden font-mono text-[12px]"
+        style={{
+          background: "var(--pi-surface)",
+          border: "1px solid var(--pi-border)",
+          borderRadius: 12,
+        }}
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full min-w-0 items-baseline gap-2 px-2.5 py-1.5 text-left"
+        >
+          <ChevronRight
+            aria-hidden
+            className="h-3.5 w-3.5 shrink-0 transition-transform"
+            style={{ color: DIM, transform: open ? "rotate(90deg)" : undefined }}
+          />
+          <span className="shrink-0" style={{ color: live ? YELLOW : MUTED }}>
+            {live ? "working…" : "worked"}
+          </span>
+          <span className="min-w-0 truncate" style={{ color: DIM }}>
+            {summary}
+          </span>
+          <span className="ml-auto shrink-0 pl-2" style={{ color: DIM }}>
+            {open ? "hide" : "show"}
+          </span>
+        </button>
+        {open ? (
+          <div
+            className="flex flex-col gap-0.5 border-t px-2.5 py-1.5"
+            style={{ borderColor: "var(--pi-border-soft)" }}
+          >
+            {rows.map((row) =>
+              row.kind === "tool" ? (
+                <WorkToolRow key={`t-${row.id}`} entry={row} />
+              ) : (
+                <WorkDiffRow key={`d-${row.id}`} entry={row} />
+              ),
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** One tool call inside a Work block: a one-line row that opens its output. */
+function WorkToolRow({ entry }: { entry: Extract<TimelineEntry, { kind: "tool" }> }) {
+  const expandable = Boolean(entry.output && entry.output.trim());
+  const [open, setOpen] = useState(entry.status === "error");
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={expandable ? open : undefined}
+        onClick={() => expandable && setOpen((v) => !v)}
+        className="flex w-full min-w-0 items-baseline gap-2 text-left"
+        style={{ cursor: expandable ? "pointer" : "default" }}
+      >
+        <span aria-hidden className="shrink-0" style={{ color: TOOL_TONE[entry.status] }}>
+          ●
+        </span>
+        <span className="shrink-0" style={{ color: FG }}>
+          {entry.tool}
+        </span>
+        {entry.arg ? (
+          <span className="min-w-0 truncate" style={{ color: CYAN }} title={entry.arg}>
+            {entry.arg}
+          </span>
+        ) : null}
+        <span className="ml-auto shrink-0 pl-2" style={{ color: DIM }}>
+          {entry.status === "pending" ? "running" : expandable ? (open ? "hide" : "show") : ""}
+        </span>
+      </button>
+      {open && expandable ? (
+        <pre
+          className="mt-1 max-h-64 overflow-auto border-l pl-2 text-[11px] whitespace-pre-wrap break-words"
+          style={{
+            borderColor: "var(--pi-border)",
+            color: entry.status === "error" ? RED : MUTED,
+            fontFamily: "var(--font-mono)",
+          }}
+        >
+          {entry.output}
+        </pre>
+      ) : null}
+    </div>
+  );
+}
+
+/** One diff inside a Work block: a one-line row that opens the hunk. */
+function WorkDiffRow({ entry }: { entry: Extract<TimelineEntry, { kind: "diff" }> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full min-w-0 items-baseline gap-2 text-left"
+      >
+        <span aria-hidden className="shrink-0" style={{ color: GREEN }}>
+          ●
+        </span>
+        <span className="shrink-0" style={{ color: DIM }}>
+          edited
+        </span>
+        <span className="min-w-0 truncate" style={{ color: CYAN }}>
+          {entry.file}
+        </span>
+        {entry.summary ? (
+          <span className="min-w-0 truncate" style={{ color: DIM }}>
+            — {entry.summary}
+          </span>
+        ) : null}
+        <span className="ml-auto shrink-0 pl-2" style={{ color: DIM }}>
+          {open ? "hide" : "show"}
+        </span>
+      </button>
+      {open ? (
+        <div className="mt-1">
+          <ClaudeDiff file={entry.file} summary={entry.summary} lines={entry.lines} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -109,6 +304,7 @@ function Bubble({
               tone={DIM}
             />
           ) : null}
+          <MessageMeta ts={entry.ts} text={entry.text} />
         </Turn>
       );
 
@@ -243,14 +439,27 @@ function Bubble({
 }
 
 function UserBubble({ entry }: { entry: Extract<TimelineEntry, { kind: "user" }> }) {
+  // A long paste is capped the way the messenger apps do it: a fade at the cut
+  // and a way to show the rest, rather than a wall of text.
+  const long = entry.text.length > 800 || entry.text.split("\n").length > 14;
+  const [expanded, setExpanded] = useState(false);
+  const collapsed = long && !expanded;
   return (
-    <div className="flex min-w-0 flex-col items-end gap-1">
+    <div className="group flex min-w-0 flex-col items-end gap-1">
       <div
-        className="max-w-[85%] min-w-0 px-3.5 py-2.5 text-[15px] leading-[1.55] break-words"
+        className="max-w-[85%] min-w-0 px-3.5 py-2.5 text-[length:var(--pi-chat-body,15px)] leading-[1.55] break-words"
         style={{
           background: "var(--pi-user-bg)",
           color: "var(--pi-user-fg)",
           borderRadius: "14px 14px 3px 14px",
+          overflow: collapsed ? "hidden" : undefined,
+          maxHeight: collapsed ? "18rem" : undefined,
+          maskImage: collapsed
+            ? "linear-gradient(currentColor calc(100% - 1.55em), transparent)"
+            : undefined,
+          WebkitMaskImage: collapsed
+            ? "linear-gradient(currentColor calc(100% - 1.55em), transparent)"
+            : undefined,
         }}
       >
         {entry.text}
@@ -265,6 +474,16 @@ function UserBubble({ entry }: { entry: Extract<TimelineEntry, { kind: "user" }>
           </span>
         ) : null}
       </div>
+      {long ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="underline-offset-2 hover:underline"
+          style={{ color: DIM, fontSize: 11 }}
+        >
+          {expanded ? "show less" : "show full message"}
+        </button>
+      ) : null}
       {entry.images?.length ? (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
           {entry.images.map((image, index) => {
@@ -289,7 +508,60 @@ function UserBubble({ entry }: { entry: Extract<TimelineEntry, { kind: "user" }>
           })}
         </div>
       ) : null}
+      <MessageMeta ts={entry.ts} text={entry.text} />
     </div>
+  );
+}
+
+/** `HH:MM` from a transcript timestamp, or null when the entry carries none. */
+function clockOf(ts?: number): string | null {
+  if (!ts) return null;
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A message's quiet footer: time and copy. Fades in on hover / keyboard focus so
+ * the transcript reads as text, not as controls; touch always shows it (the
+ * `.pi-msg-meta` rule in globals.css).
+ */
+function MessageMeta({ ts, text }: { ts?: number; text: string }) {
+  const clock = clockOf(ts);
+  return (
+    <div
+      className="pi-msg-meta flex items-baseline gap-2 font-mono text-[11px] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+      style={{ color: DIM }}
+    >
+      {clock ? <time>{clock}</time> : null}
+      <CopyButton text={text} />
+    </div>
+  );
+}
+
+/** Copy a message's text; reports briefly instead of a toast. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      // Clipboard can be denied (non-secure context); stay silent.
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="underline-offset-2 hover:underline"
+      aria-label="Copy message"
+    >
+      {copied ? "copied" : "copy"}
+    </button>
   );
 }
 
@@ -304,12 +576,12 @@ function Turn({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 justify-start">
+    <div className="group flex min-w-0 justify-start">
       <div
         className={
           subtle
             ? "max-w-[92%] min-w-0 px-1 py-0.5 text-[13px] leading-[1.55]"
-            : "max-w-[92%] min-w-0 px-3.5 py-2.5 text-[15px] leading-[1.55]"
+            : "max-w-[92%] min-w-0 px-3.5 py-2.5 text-[length:var(--pi-chat-body,15px)] leading-[1.55]"
         }
         style={{
           background: subtle ? "transparent" : "var(--pi-surface)",

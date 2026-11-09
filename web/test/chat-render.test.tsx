@@ -212,4 +212,86 @@ describe("chat rendering", () => {
     expect(renderToStaticMarkup(<ChatTranscript state={emptyTranscript} onAnswer={noop} />))
       .not.toContain("pi-chat-dots");
   });
+
+  it("folds a run of tool calls into one Work block", () => {
+    const html = render([
+      {
+        type: "tool_request",
+        tool_call_id: "tc_g1",
+        tool: "Read",
+        args: { file_path: "src/a.ts" },
+      },
+      { type: "tool_result", tool_call_id: "tc_g1", result: "file a" },
+      {
+        type: "tool_request",
+        tool_call_id: "tc_g2",
+        tool: "Bash",
+        args: { command: "pnpm test" },
+      },
+      { type: "tool_result", tool_call_id: "tc_g2", result: "ok" },
+      { type: "agent_message", in_reply_to: "t", text: "All green." },
+    ]);
+    // The two calls collapse under one header that names what ran.
+    expect(html).toContain("worked");
+    expect(html).toContain("2 tools");
+    // The answer stays outside the fold.
+    expect(html).toContain("All green.");
+  });
+
+  it("leaves a lone tool call as its own card, not a fold", () => {
+    const html = render([
+      {
+        type: "tool_request",
+        tool_call_id: "tc_lone",
+        tool: "Bash",
+        args: { command: "ls" },
+      },
+      { type: "tool_result", tool_call_id: "tc_lone", result: "a" },
+    ]);
+    expect(html).not.toContain("worked");
+    expect(html).toContain("Bash");
+  });
+
+  it("opens a Work block when one of its calls failed", () => {
+    const html = render([
+      {
+        type: "tool_request",
+        tool_call_id: "tc_f1",
+        tool: "Bash",
+        args: { command: "pnpm build" },
+      },
+      { type: "tool_result", tool_call_id: "tc_f1", error: "exit 1: type error" },
+      {
+        type: "tool_request",
+        tool_call_id: "tc_f2",
+        tool: "Bash",
+        args: { command: "pnpm test" },
+      },
+      { type: "tool_result", tool_call_id: "tc_f2", result: "ok" },
+    ]);
+    // A failure is never hidden behind the fold.
+    expect(html).toContain("1 failed");
+    expect(html).toContain("exit 1: type error");
+  });
+
+  it("gives each message a quiet copy affordance", () => {
+    const html = render([
+      { type: "user_message", id: "u_meta", text: "hello there" },
+      { type: "agent_message", in_reply_to: "t", text: "hi" },
+    ]);
+    expect(html).toContain('aria-label="Copy message"');
+  });
+
+  it("folds a long user message behind a Show full message control", () => {
+    const long = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
+    const html = render([{ type: "user_message", id: "u_long", text: long }]);
+    expect(html).toContain("show full message");
+    // The mask is what makes the cut read as a fold, not the end of the words.
+    expect(html).toContain("linear-gradient");
+  });
+
+  it("does not fold a short user message", () => {
+    const html = render([{ type: "user_message", id: "u_short", text: "just a line" }]);
+    expect(html).not.toContain("show full message");
+  });
 });
